@@ -93,22 +93,12 @@ def promote_drafts(body: PromoteIn, authorization: AuthHeader):
             raise HTTPException(404, "无可升正草案")
         promoted = 0
         for d in drafts:
-            # BUGFIX-04 埋雷：升正只插 formal，漏删/改 draft → 双影
+            # bugfix-04：升正原子改挂——草案原地转正式，禁双写、不留双影
             conn.execute(
-                """INSERT INTO settlement_entries(period_id,unit_code,energy_mwh,price_yuan_mwh,
-                   amount_yuan,entry_kind,snapshot_id,created_at,created_by)
-                   VALUES (?,?,?,?,?,?,?,?,?)""",
-                (
-                    body.period_id,
-                    d["unit_code"],
-                    d["energy_mwh"],
-                    d["price_yuan_mwh"],
-                    d["amount_yuan"],
-                    "formal",
-                    sealed["id"],
-                    now_iso(),
-                    user,
-                ),
+                """UPDATE settlement_entries
+                   SET entry_kind='formal', snapshot_id=?
+                   WHERE id=? AND entry_kind='draft'""",
+                (sealed["id"], d["id"]),
             )
             promoted += 1
         write_audit(

@@ -1,6 +1,11 @@
 export const calendarView = `
 <section class="view calendar" v-if="tab===5">
   <header class="view-head"><h2>交易日历</h2><p class="muted">竞价日与申报截止</p></header>
+  <div class="toolbar" v-if="canDispatch">
+    <span class="muted">当前申报日册：{{ activeDay || '无' }}</span>
+    <input v-model="cutToDate" placeholder="目标交易日 YYYY-MM-DD"/>
+    <button class="btn accent" @click="doCutDay">切日</button>
+  </div>
   <motion-card v-for="d in marketDays" :key="d.id" class="day-card" :label="d.trade_date" :value="d.market_status"/>
   <h3>交割时段</h3>
   <div class="period-timeline">

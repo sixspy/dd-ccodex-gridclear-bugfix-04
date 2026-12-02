@@ -55,6 +55,16 @@ def seal_snapshot(snapshot_id: int, authorization: AuthHeader):
             user,
         )
         write_audit(conn, user, "封存出清快照", f"snapshot:{snapshot_id}", {})
-        # BUGFIX-04 埋雷：封存侧不清理同 period 草案影子提示
+        # bugfix-04：封存侧如实上报同 period 草案影子，提示可断言
+        draft_shadows = conn.execute(
+            """SELECT COUNT(*) c FROM settlement_entries
+               WHERE period_id=? AND entry_kind='draft'""",
+            (snap["period_id"],),
+        ).fetchone()["c"]
         conn.commit()
-    return {"id": snapshot_id, "snapshot_status": "sealed", "draft_cleared": False}
+    return {
+        "id": snapshot_id,
+        "snapshot_status": "sealed",
+        "draft_shadows": draft_shadows,
+        "draft_cleared": draft_shadows == 0,
+    }

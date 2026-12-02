@@ -109,9 +109,13 @@ createApp({
       quantity_mwh: 40,
     });
     const imbForm = ref({ period_id: 0, assessed_mwh: 5, penalty_yuan: 1200 });
+    const cutToDate = ref("");
 
     const canDispatch = computed(() => role.value === "dispatcher");
     const canTrade = computed(() => role.value === "trader" || role.value === "dispatcher");
+    const activeDay = computed(
+      () => (marketDays.value.find((d) => d.market_status === "申报中") || {}).trade_date || ""
+    );
 
     const boardKpis = computed(() => {
       if (!board.value) return [];
@@ -321,12 +325,30 @@ createApp({
     }
     async function submitBid() {
       try {
+        const per = periods.value.find((p) => p.id === selectedPeriod.value);
         await api.post("/api/market/bids", {
           period_id: selectedPeriod.value,
+          trade_date: per ? per.trade_date : "",
           ...bidForm.value,
         });
         flashOk("报价段已保存");
         await loadBids();
+      } catch (e) {
+        flashErr(e);
+      }
+    }
+    async function doCutDay() {
+      try {
+        const from = activeDay.value;
+        if (!from) throw new Error("当前无申报中日册");
+        if (!cutToDate.value) throw new Error("请填写目标交易日");
+        await api.post("/api/market/days/cut", {
+          from_date: from,
+          to_date: cutToDate.value,
+        });
+        flashOk(`切日完成：${from} → ${cutToDate.value}`);
+        cutToDate.value = "";
+        await refreshAll();
       } catch (e) {
         flashErr(e);
       }
@@ -403,6 +425,9 @@ createApp({
       imbalanceRows,
       imbForm,
       marketDays,
+      activeDay,
+      cutToDate,
+      doCutDay,
       units,
       participantRows,
       auditRows,

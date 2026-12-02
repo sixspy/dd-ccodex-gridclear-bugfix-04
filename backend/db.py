@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS bid_segments(
   bid_status TEXT NOT NULL DEFAULT 'submitted',
   submitted_by TEXT NOT NULL,
   submitted_at TEXT NOT NULL,
+  trade_date TEXT,
   UNIQUE(period_id, unit_code, segment_no),
   FOREIGN KEY(period_id) REFERENCES delivery_periods(id),
   FOREIGN KEY(unit_code) REFERENCES generating_units(unit_code)
@@ -355,8 +356,8 @@ def seed_bids(conn: sqlite3.Connection) -> None:
         if not per:
             continue
         conn.execute(
-            """INSERT OR IGNORE INTO bid_segments(period_id,unit_code,segment_no,price_yuan_mwh,quantity_mwh,bid_status,submitted_by,submitted_at)
-               VALUES (?,?,?,?,?,?,?,?)""",
+            """INSERT OR IGNORE INTO bid_segments(period_id,unit_code,segment_no,price_yuan_mwh,quantity_mwh,bid_status,submitted_by,submitted_at,trade_date)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
             (
                 per["id"],
                 row["unit_code"],
@@ -366,8 +367,25 @@ def seed_bids(conn: sqlite3.Connection) -> None:
                 row.get("bid_status", "submitted"),
                 row.get("submitted_by", "trader"),
                 row.get("submitted_at", now_iso()),
+                row["trade_date"],
             ),
         )
+
+
+def migrate_day_keys(conn: sqlite3.Connection) -> None:
+    """bugfix-04：bid_segments 落日键 trade_date（老库补列并回填，日键可断言）。"""
+    cols = {
+        r["name"] for r in conn.execute("PRAGMA table_info(bid_segments)").fetchall()
+    }
+    if "trade_date" not in cols:
+        conn.execute("ALTER TABLE bid_segments ADD COLUMN trade_date TEXT")
+    conn.execute(
+        """UPDATE bid_segments SET trade_date=(
+             SELECT md.trade_date FROM delivery_periods dp
+             JOIN market_days md ON md.id=dp.market_day_id
+             WHERE dp.id=bid_segments.period_id)
+           WHERE trade_date IS NULL"""
+    )
 
 
 def seed_gate_rows(conn: sqlite3.Connection) -> None:
@@ -388,6 +406,7 @@ def seed_gate_rows(conn: sqlite3.Connection) -> None:
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        migrate_day_keys(conn)
         seed_users(conn)
         seed_market(conn)
         seed_participants_and_units(conn)
